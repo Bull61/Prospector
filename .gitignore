@@ -1,0 +1,27 @@
+--- Segredos ---
+
+Nunca envie seu arquivo .env!
+
+.env
+.env.
+
+--- Dados Gerados ---
+
+Ignora o banco de dados e arquivos de log
+
+*.db
+*.db-journal
+/logs/
+/data/
+
+--- Caches e Ambientes do Python ---
+
+Ignora arquivos de cache gerados pelo Python
+
+pycache/
+*.pyc
+
+Ignora ambientes virtuais
+
+.venv
+venv

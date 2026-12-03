@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ProspectorLocal V2.0</title>
+    <!-- Tailwind CSS (CDN) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js (CDN) - NOVO V2.0 -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        /* Ajustes finos para a UI */
+        body {
+            background-color: #111827; /* bg-gray-900 */
+        }
+        /* Estilo para o spinner de loading */
+        .spinner {
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        /* Classes de Status */
+        .status-novo { background-color: #3b82f6; } /* bg-blue-500 */
+        .status-contatado { background-color: #22c55e; } /* bg-green-500 */
+        .status-contatado_2x { background-color: #059669; } /* bg-emerald-600 (NOVO: Concluído) */
+        .status-respondeu { background-color: #eab308; } /* bg-yellow-500 */
+        .status-descartado { background-color: #ef4444; } /* bg-red-500 */
+    </style>
+</head>
+<body class="text-gray-200 font-sans antialiased">
+
+    <!-- Área de Notificação (Substitui alert/confirm) -->
+    <div id="notification-area" class="fixed top-4 right-4 z-50 flex flex-col gap-2">
+        <!-- Notificações injetadas aqui -->
+    </div>
+
+    <!-- Container Principal -->
+    <div class="container mx-auto max-w-7xl p-4 md:p-8">
+
+        <!-- 1. Header -->
+        <header class="mb-8">
+            <h1 class="text-4xl font-bold text-center text-blue-400">
+                ProspectorLocal <span class="text-lg text-gray-400">V2.0</span>
+            </h1>
+        </header>
+
+        <!-- Layout do Dashboard (Grid) -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+            <!-- Coluna da Esquerda: Dashboard e Controles -->
+            <aside class="lg:col-span-1 flex flex-col gap-6">
+
+                <!-- 2. Seção Dashboard (Gráfico) -->
+                <section class="bg-gray-800 p-6 rounded-lg shadow-xl">
+                    <h2 class="text-2xl font-semibold mb-4 text-white">Meu Dashboard</h2>
+                    <div class="h-64">
+                        <canvas id="graficoFunil"></canvas>
+                    </div>
+                </section>
+
+                <!-- 3. Seção Controles (Filtro) -->
+                <section class="bg-gray-800 p-6 rounded-lg shadow-xl">
+                    <h2 class="text-2xl font-semibold mb-4 text-white">Controles</h2>
+                    <div>
+                        <label for="filtro-campanha" class="block text-sm font-medium text-gray-300 mb-1">
+                            Filtrar por Campanha
+                        </label>
+                        <select id="filtro-campanha"
+                                class="w-full bg-gray-700 border border-gray-600 rounded-md py-2 px-3 text-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <!-- JS vai popular isso -->
+                        </select>
+                    </div>
+                </section>
+
+                <!-- 4. Seção Nova Busca -->
+                <section class="bg-gray-800 p-6 rounded-lg shadow-xl">
+                    <h2 class="text-2xl font-semibold mb-4 text-white">Nova Busca</h2>
+                    <div class="flex flex-col gap-4">
+                        <div>
+                            <label for="nicho" class="block text-sm font-medium text-gray-300 mb-1">Nicho</label>
+                            <input type="text" id="nicho" placeholder="Ex: Restaurante Japonês"
+                                   class="w-full bg-gray-700 border border-gray-600 rounded-md py-2 px-3 text-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                        <div>
+                            <label for="local" class="block text-sm font-medium text-gray-300 mb-1">Localização</label>
+                            <input type="text" id="local" placeholder="Ex: Asa Norte, Brasília"
+                                   class="w-full bg-gray-700 border border-gray-600 rounded-md py-2 px-3 text-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                        <div>
+                            <label for="campaign-name" class="block text-sm font-medium text-gray-300 mb-1">Nome da Campanha (Salvar como)</label>
+                            <input type="text" id="campaign-name" placeholder="Ex: Restaurantes Japoneses BSB"
+                                   class="w-full bg-gray-700 border border-gray-600 rounded-md py-2 px-3 text-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                        <button id="btn-buscar"
+                                class="w-full bg-blue-600 text-white font-semibold py-2 px-4 rounded-md hover:bg-blue-700 transition duration-300 disabled:bg-gray-500">
+                            Buscar e Salvar na Campanha
+                        </button>
+                    </div>
+                </section>
+            </aside>
+
+            <!-- Coluna da Direita: Tabela de Leads -->
+            <main class="lg:col-span-2">
+                <section class="bg-gray-800 p-6 rounded-lg shadow-xl">
+                    <h2 class="text-2xl font-semibold mb-4 text-white">Leads da Campanha: 
+                        <span id="titulo-campanha" class="text-blue-400">default</span>
+                    </h2>
+
+                    <!-- Div de Loading da Tabela -->
+                    <div id="loader-tabela" class="text-center py-10 hidden">
+                        <p>Carregando leads...</p>
+                    </div>
+
+                    <!-- Div da Tabela (Wrapper) -->
+                    <div class="overflow-x-auto">
+                        <table class="min-w-full divide-y divide-gray-700">
+                            <thead class="bg-gray-700">
+                                <tr>
+                                    <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-300 uppercase tracking-wider">Negócio</th>
+                                    <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-300 uppercase tracking-wider">Instagram</th>
+                                    <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-300 uppercase tracking-wider">Telefone</th>
+                                    <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-300 uppercase tracking-wider">Status</th>
+                                    <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-300 uppercase tracking-wider">Ação</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tabela-resultados" class="bg-gray-800 divide-y divide-gray-700">
+                                <!-- JS vai popular isso -->
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            </main>
+        </div> <!-- Fim do Grid Layout -->
+
+    </div> <!-- Fim do Container Principal -->
+
+    <!-- ======================= -->
+    <!-- JavaScript (V2.0) -->
+    <!-- ======================= -->
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+
+            // --- Variáveis de Estado (V2.0) ---
+            let currentCampaign = 'default';
+            let funilChart = null; // Instância do Chart.js
+
+            // --- Seletores ---
+            const nichoInput = document.getElementById('nicho');
+            const localInput = document.getElementById('local');
+            const campaignInput = document.getElementById('campaign-name');
+            const buscarBtn = document.getElementById('btn-buscar');
+            const campaignFilterSelect = document.getElementById('filtro-campanha');
+            const tabelaResultadosBody = document.getElementById('tabela-resultados');
+            const campaignTitle = document.getElementById('titulo-campanha');
+            const tabelaLoader = document.getElementById('loader-tabela');
+            const notificationArea = document.getElementById('notification-area');
+            
+            // --- Spinner ---
+            const SPINNER_SVG = `<svg class="spinner h-5 w-5 mx-auto animate-spin text-white" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>`;
+
+            // --- Utilidade: Notificações (Substitui alert/confirm) ---
+            const showNotification = (message, type = 'success') => {
+                const colors = {
+                    success: 'bg-green-500 border-green-700',
+                    error: 'bg-red-500 border-red-700',
+                    info: 'bg-blue-500 border-blue-700'
+                };
+                
+                const notification = document.createElement('div');
+                notification.className = `p-3 rounded-lg text-white shadow-lg border-l-4 ${colors[type]} transition-opacity duration-500 opacity-0`;
+                notification.textContent = message;
+                
+                notificationArea.appendChild(notification);
+
+                // Força o reflow para a transição
+                setTimeout(() => notification.classList.remove('opacity-0'), 10); 
+                
+                // Remove após 5 segundos
+                setTimeout(() => {
+                    notification.classList.add('opacity-0');
+                    notification.addEventListener('transitionend', () => notification.remove());
+                }, 5000);
+            };
+
+            // --- Inicialização da Página ---
+            const initPage = async () => {
+                await carregarFiltroCampanhas();
+                // Usa o valor do filtro se houver algum, senão usa 'default'
+                currentCampaign = campaignFilterSelect.value || 'default'; 
+                await carregarDadosDashboard(currentCampaign);
+            };
+
+            // --- Funções de Carregamento (V2.0) ---
+
+            const carregarDadosDashboard = async (campaign) => {
+                currentCampaign = campaign;
+                campaignTitle.textContent = campaign;
+                campaignFilterSelect.value = campaign;
+                
+                // Cria um array de promessas
+                const promises = [
+                    carregarLeads(campaign),
+                    carregarGraficoFunil(campaign)
+                ];
+                // Executa em paralelo
+                await Promise.all(promises);
+            };
+
+            const carregarFiltroCampanhas = async () => {
+                try {
+                    // CORREÇÃO: Usando caminho absoluto /api/campaigns
+                    const response = await fetch('/api/campaigns');
+                    if (!response.ok) throw new Error('Falha ao carregar campanhas');
+                    const campaigns = await response.json();
+                    
+                    campaignFilterSelect.innerHTML = ''; // Limpa
+                    campaigns.forEach(campaign => {
+                        const option = document.createElement('option');
+                        option.value = campaign;
+                        option.textContent = campaign;
+                        campaignFilterSelect.appendChild(option);
+                    });
+                    
+                    campaignFilterSelect.value = currentCampaign; // Garante que o filtro esteja sincronizado
+
+                } catch (error) {
+                    console.error(error);
+                    campaignFilterSelect.innerHTML = `<option value="default">default</option>`;
+                }
+            };
+
+            const carregarLeads = async (campaign) => {
+                tabelaLoader.classList.remove('hidden');
+                tabelaResultadosBody.innerHTML = ''; // Limpa tabela
+                try {
+                    // CORREÇÃO: Usando caminho absoluto /api/leads
+                    const response = await fetch(`/api/leads?campaign=${encodeURIComponent(campaign)}`);
+                    if (!response.ok) throw new Error('Falha ao carregar leads');
+                    const leads = await response.json();
+                    
+                    if (leads.length === 0) {
+                        tabelaResultadosBody.innerHTML = `<tr><td colspan="5" class="px-4 py-4 text-center text-gray-400">Nenhum lead encontrado para esta campanha.</td></tr>`;
+                    } else {
+                        leads.forEach(lead => {
+                            const row = createLeadRow(lead);
+                            tabelaResultadosBody.appendChild(row);
+                        });
+                    }
+                } catch (error) {
+                    console.error(error);
+                    showNotification('Erro ao carregar leads.', 'error');
+                } finally {
+                    tabelaLoader.classList.add('hidden');
+                }
+            };
+
+            const carregarGraficoFunil = async (campaign) => {
+                try {
+                    // CORREÇÃO: Usando caminho absoluto /api/stats
+                    const response = await fetch(`/api/stats?campaign=${encodeURIComponent(campaign)}`);
+                    if (!response.ok) throw new Error('Falha ao carregar estatísticas');
+                    const stats = await response.json(); // Ex: {novo: 10, contatado: 5, ...}
+                    
+                    const ctx = document.getElementById('graficoFunil').getContext('2d');
+                    
+                    const chartData = {
+                        labels: ['Novo', 'Contatado', 'Concluído', 'Descartado'], // Labels atualizados
+                        datasets: [{
+                            label: 'Status dos Leads',
+                            data: [
+                                stats.novo,
+                                stats.contatado,
+                                stats.contatado_2x, // Nova métrica
+                                stats.descartado
+                            ],
+                            backgroundColor: [
+                                'rgba(59, 130, 246, 0.7)',  // blue-500
+                                'rgba(34, 197, 94, 0.7)',  // green-500
+                                'rgba(5, 150, 105, 0.7)',   // emerald-600 (Concluído)
+                                'rgba(239, 68, 68, 0.7)'    // red-500
+                            ],
+                            borderColor: [
+                                'rgba(59, 130, 246, 1)',
+                                'rgba(34, 197, 94, 1)',
+                                'rgba(5, 150, 105, 1)',
+                                'rgba(239, 68, 68, 1)'
+                            ],
+                            borderWidth: 1
+                        }]
+                    };
+
+                    // Destrói o gráfico antigo antes de desenhar o novo
+                    if (funilChart) {
+                        funilChart.destroy();
+                    }
+
+                    funilChart = new Chart(ctx, {
+                        type: 'bar', // 'bar' ou 'doughnut'
+                        data: chartData,
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            plugins: {
+                                legend: { display: false },
+                                title: {
+                                    display: true,
+                                    text: `Funil da Campanha: ${campaign}`,
+                                    color: '#E5E7EB' // text-gray-200
+                                }
+                            },
+                            scales: {
+                                y: {
+                                    beginAtZero: true,
+                                    ticks: { color: '#9CA3AF' }, // text-gray-400
+                                    grid: { color: '#374151' } // gray-700
+                                },
+                                x: {
+                                    ticks: { color: '#9CA3AF' },
+                                    grid: { display: false }
+                                }
+                            }
+                        }
+                    });
+
+                } catch (error) {
+                    console.error(error);
+                }
+            };
+
+            // --- Template da Linha da Tabela (V2.5 - Lógica de Follow-up) ---
+            const createLeadRow = (lead) => {
+                const row = document.createElement('tr');
+                row.className = "hover:bg-gray-700";
+                
+                const igHandle = lead.instagram_handle || 'N/A';
+                const statusClass = `status-${lead.status_funil}`;
+                
+                // Formatação do status para leitura
+                let statusText = lead.status_funil;
+                if(lead.status_funil === 'contatado_2x') statusText = 'Concluído';
+                else statusText = statusText.charAt(0).toUpperCase() + statusText.slice(1);
+                
+                // --- NOVA LÓGICA DO BOTÃO ---
+                let btnText = 'Contatar';
+                let btnColor = 'bg-blue-600 hover:bg-blue-700';
+                let btnDisabled = false;
+
+                if (lead.status_funil === 'contatado') {
+                    btnText = 'Follow-up'; // Botão vira Follow-up
+                    btnColor = 'bg-yellow-600 hover:bg-yellow-700 text-white'; // Cor de atenção
+                    btnDisabled = false; // Mantém ativado!
+                } else if (lead.status_funil === 'contatado_2x') {
+                    btnText = 'Concluído';
+                    btnColor = 'bg-green-800 opacity-50 cursor-not-allowed';
+                    btnDisabled = true; // Desativa somente após o 2º contato
+                }
+
+                row.innerHTML = `
+                    <td class="px-4 py-3 whitespace-nowrap">
+                        <div class="text-sm font-medium text-white truncate" style="max-width: 150px;" title="${lead.nome_negocio}">
+                            ${lead.nome_negocio}
+                        </div>
+                    </td>
+                    <td class="px-4 py-3 whitespace-nowrap">
+                        <div class="text-sm text-gray-300 truncate" style="max-width: 120px;" title="${igHandle}">
+                            ${igHandle}
+                        </div>
+                    </td>
+                    <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-300">${lead.telefone}</td>
+                    <td class="px-4 py-3 whitespace-nowrap">
+                        <span class="px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full text-white ${statusClass}">
+                            ${statusText}
+                        </span>
+                    </td>
+                    <td class="px-4 py-3 whitespace-nowrap text-sm font-medium space-x-2">
+                        <button class="btn-contatar text-white font-bold py-2 px-3 rounded text-xs ${btnColor} transition duration-300"
+                                data-lead-id="${lead.id}" ${btnDisabled ? 'disabled' : ''}>
+                            ${btnText}
+                        </button>
+                        <button class="btn-excluir text-white font-bold py-2 px-3 rounded text-xs bg-red-600 hover:bg-red-700 transition duration-300"
+                                data-lead-id="${lead.id}">
+                            Excluir
+                        </button>
+                    </td>
+                `;
+                return row;
+            };
+
+            // --- Handlers de Evento ---
+
+            // Filtro de Campanha
+            campaignFilterSelect.addEventListener('change', (e) => {
+                const selectedCampaign = e.target.value;
+                carregarDadosDashboard(selectedCampaign);
+            });
+
+            // Botão de Nova Busca
+            buscarBtn.addEventListener('click', async () => {
+                const nicho = nichoInput.value;
+                const local = localInput.value;
+                let campaign = campaignInput.value.trim();
+
+                if (!nicho || !local) {
+                    showNotification('Nicho e Localização são obrigatórios.', 'error');
+                    return;
+                }
+                if (!campaign) {
+                    campaign = 'default';
+                }
+
+                buscarBtn.disabled = true;
+                buscarBtn.innerHTML = SPINNER_SVG;
+
+                try {
+                    // CORREÇÃO: Usando caminho absoluto /api/buscar
+                    const response = await fetch('/api/buscar', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ nicho, local, campaign_name: campaign }), // Atualizado para campaign_name
+                    });
+
+                    const data = await response.json();
+                    if (!response.ok) throw new Error(data.erro || 'Falha na requisição');
+                    
+                    showNotification(`Busca concluída! ${data.leads.length} leads processados.`, 'success');
+                    
+                    // Limpa os inputs da busca
+                    nichoInput.value = '';
+                    localInput.value = '';
+                    campaignInput.value = '';
+                    
+                    // Atualiza a UI para a campanha que acabamos de buscar
+                    await carregarFiltroCampanhas(); // Recarrega o <select>
+                    await carregarDadosDashboard(campaign); // Foca na campanha recém-buscada
+
+                } catch (error) {
+                    console.error('Erro ao buscar leads:', error);
+                    showNotification(`Erro ao buscar leads: ${error.message}`, 'error');
+                } finally {
+                    buscarBtn.disabled = false;
+                    buscarBtn.innerHTML = 'Buscar e Salvar na Campanha';
+                }
+            });
+
+            // Botões de Ação (Contatar e Excluir) - Delegação de Evento
+            tabelaResultadosBody.addEventListener('click', async (event) => {
+                const contactButton = event.target.closest('.btn-contatar');
+                const deleteButton = event.target.closest('.btn-excluir');
+
+                if (contactButton) {
+                    const leadId = contactButton.dataset.leadId;
+                    await handleContactClick(leadId, contactButton);
+                } else if (deleteButton) {
+                    const leadId = deleteButton.dataset.leadId;
+                    await handleDeleteClick(leadId);
+                }
+            });
+
+            // Função de Contato 
+            const handleContactClick = async (leadId, button) => {
+                button.disabled = true;
+                button.innerHTML = SPINNER_SVG;
+
+                try {
+                    // CORREÇÃO: Usando caminho absoluto /api/leads/.../contatar
+                    const response = await fetch(`/api/leads/${leadId}/contatar`, {
+                        method: 'POST',
+                    });
+                    const data = await response.json();
+                    if (!response.ok) throw new Error(data.erro || 'Falha');
+
+                    window.open(data.link_whatsapp, '_blank');
+                    
+                    showNotification('Link de WhatsApp gerado e status atualizado.', 'success');
+                    
+                    // Recarrega os dados para atualizar status na tabela E no gráfico
+                    await carregarDadosDashboard(currentCampaign);
+
+                } catch (error) {
+                    console.error('Erro ao contatar lead:', error);
+                    showNotification(`Erro ao gerar contato: ${error.message}`, 'error');
+                    // Reverte o botão em caso de falha
+                    button.disabled = false;
+                    button.innerHTML = 'Contatar'; // Se falhou, volta a permitir tentar
+                    if(button.classList.contains('bg-yellow-600')) button.innerHTML = 'Follow-up';
+                }
+            };
+
+            // Função de Exclusão (NOVO)
+            const handleDeleteClick = async (leadId) => {
+                if (!confirm('Tem certeza de que deseja excluir este lead?')) {
+                    return;
+                }
+                
+                try {
+                    // Temporariamente desabilita a UI para indicar ação
+                    const row = tabelaResultadosBody.querySelector(`[data-lead-id="${leadId}"]`).closest('tr');
+                    if(row) row.style.opacity = 0.5;
+
+                    // CORREÇÃO: Usando caminho absoluto /api/leads/.../delete
+                    const response = await fetch(`/api/leads/${leadId}/delete`, {
+                        method: 'POST',
+                    });
+                    const data = await response.json();
+                    if (!response.ok) throw new Error(data.message || 'Falha ao excluir');
+
+                    showNotification('Lead excluído com sucesso.', 'success');
+                    
+                    // Recarrega o dashboard para remover a linha e atualizar o gráfico
+                    await carregarDadosDashboard(currentCampaign);
+
+                } catch (error) {
+                    console.error('Erro ao excluir lead:', error);
+                    showNotification(`Erro ao excluir lead: ${error.message}`, 'error');
+                    // Se falhar, tenta restaurar a opacidade
+                    const row = tabelaResultadosBody.querySelector(`[data-lead-id="${leadId}"]`).closest('tr');
+                    if(row) row.style.opacity = 1; 
+                }
+            };
+
+            // --- Inicia a página ---
+            initPage();
+        });
+    </script>
+
+</body>
+</html>
